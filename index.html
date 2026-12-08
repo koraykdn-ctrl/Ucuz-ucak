@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bilet Avcısı</title>
+<meta name="claude:search" content="Bilet Avcısı, uçak bileti arama ve fiyat takip aracı. Rota ve tarihle arama sitelerini açar, havayolu sitelerine bağlantı verir, elle girilen fiyatları hedefle karşılaştırır.">
+<style>
+:root{color-scheme:light;--bg:#eef4fa;--card:#fff;--ink:#10243a;--line:#c3d3e3;--acc:#0b5fd0;--on:#fff;--ok:#087a4b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d1b2a;--card:#162a40;--ink:#e6eef7;--line:#2e4965;--acc:#79b4ff;--on:#08182a;--ok:#5fd6a0}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d1b2a;--card:#162a40;--ink:#e6eef7;--line:#2e4965;--acc:#79b4ff;--on:#08182a;--ok:#5fd6a0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+h2{font-size:1.1rem;margin:0 0 10px}
+input,button{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;min-width:0}
+button{background:var(--acc);color:var(--on);border:0;cursor:pointer}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g .f{grid-column:1/-1}
+a{color:var(--acc);display:inline-block;margin:8px 14px 0 0}
+li{border-top:1px solid var(--line);padding:10px 0}ul{list-style:none;padding:0;margin:0}.hit{color:var(--ok);font-weight:700}
+li button{width:auto;padding:4px 10px;margin-top:4px}
+</style></head><body><main>
+<h1>✈️ Bilet Avcısı</h1>
+<section><h2>Bilet ara</h2>
+<form id="s" class="g">
+<input id="from" placeholder="Nereden (IST)" required pattern="[A-Za-z]{3}" maxlength="3" aria-label="Kalkış kodu">
+<input id="to" placeholder="Nereye (AYT)" required pattern="[A-Za-z]{3}" maxlength="3" aria-label="Varış kodu">
+<input id="date" type="date" required class="f" aria-label="Tarih">
+<input id="target" type="number" min="1" placeholder="Hedef fiyat (TL)" class="f" aria-label="Hedef fiyat">
+<button>Fiyatları tara</button><button type="button" id="add">Takibe al</button>
+</form><div id="links" aria-live="polite"></div></section>
+<section><h2>Takip listem</h2><ul id="list"></ul></section>
+<section><h2>Kampanyaları kontrol et</h2>
+<a href="https://www.turkishairlines.com" target="_blank" rel="noopener">Türk Hava Yolları</a>
+<a href="https://www.flypgs.com" target="_blank" rel="noopener">Pegasus</a>
+<a href="https://ajet.com" target="_blank" rel="noopener">AJet</a>
+<a href="https://www.sunexpress.com" target="_blank" rel="noopener">SunExpress</a>
+</section></main>
+<script>
+const $=id=>document.getElementById(id);
+let items=[];try{items=JSON.parse(localStorage.getItem('bilet'))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem('bilet',JSON.stringify(items))}catch(e){}};
+const read=()=>({from:$('from').value.toUpperCase(),to:$('to').value.toUpperCase(),date:$('date').value,target:+$('target').value||0,price:0});
+function links(t){
+return [['Enuygun','https://www.enuygun.com/ucak-bileti/'],['Obilet','https://www.obilet.com/ucak-bileti'],['Turna','https://www.turna.com']].map(([n,u])=>`<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}
+function draw(){
+$('list').innerHTML=items.length?items.map((t,i)=>`<li><b>${t.from} – ${t.to}</b>, ${t.date.split('-').reverse().join('.')}<br>Hedef: ${t.target?t.target+' TL':'yok'}
+<input type="number" min="1" data-i="${i}" value="${t.price||''}" placeholder="Gördüğün son fiyat (TL)" aria-label="Son fiyat">
+${t.price&&t.target&&t.price<=t.target?'<div class="hit">Hedefin altında, almayı düşün</div>':''}${links(t)} <button data-del="${i}">Sil</button></li>`).join(''):'<li>Henüz rota yok. Yukarıdan bir rota girip “Takibe al”a dokun.</li>'}
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+$('s').onsubmit=async e=>{e.preventDefault();const t=read(),box=$('links');box.textContent='Taranıyor…';
+try{const r=await fetch('/api/search?'+new URLSearchParams({from:t.from,to:t.to,date:t.date}));const d=await r.json();if(!r.ok)throw new Error(d.error);
+box.innerHTML=d.flights.length?'<p>Kaynak: Enuygun</p><ul>'+d.flights.map(f=>`<li><b>${f.price?f.price.toLocaleString('tr-TR')+' TL':'Fiyat sitede'}</b> ${esc(f.airline)} ${esc(f.time)}${t.target&&f.price<=t.target?' <span class="hit">Hedefin altında</span>':''}<br><a href="/api/search?id=${encodeURIComponent(f.id)}" target="_blank" rel="noopener">Bileti al</a></li>`).join('')+'</ul>':'Bu tarihte uçuş bulunamadı.'}
+catch(err){box.textContent='Tarama başarısız: '+err.message}};
+$('add').onclick=()=>{if($('s').reportValidity()){items.push(read());save();draw()}};
+$('list').onchange=e=>{if(e.target.dataset.i){items[e.target.dataset.i].price=+e.target.value;save();draw()}};
+$('list').onclick=e=>{const d=e.target.dataset.del;if(d){items.splice(d,1);save();draw()}};
+draw();
+</script></body></html>
